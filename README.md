@@ -95,6 +95,8 @@ Do not add `.env`, provider keys, or the local SQLite database to the public rep
 
 ## Public single-service deployment
 
-`render.yaml` deploys `python -m tomato.platform` as one public web service. The front door serves the refund app at `/`, the admin dashboard at `/admin`, and forwards gateway API routes. The gateway and async worker run inside the same service, with SQLite stored under `/data` on the declared persistent disk. This keeps the demo self-contained while preserving traces and team state across restarts. The blueprint uses an always-on paid service because Render's free web services sleep when idle and do not support persistent disks.
+`render.yaml` deploys `python -m tomato.platform` as one public web service. The front door serves the refund app at `/`, the admin dashboard at `/admin`, and forwards gateway API routes. The gateway and async worker run inside the same service. The free blueprint stores SQLite under `/tmp`; Render may clear this ephemeral filesystem on restart or idle spin-down, so team state and traces can reset.
+
+Render's free web service sleeps after 15 minutes without inbound traffic and can take about a minute to wake on the next request. This is suitable for a no-cost demo link, though the first request after idle may be delayed.
 
 The deployment generates an `ADMIN_TOKEN`. Add `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` in the service environment to enable the two hosted providers; without them, the local mock providers keep the reference flow and evaluation hooks available.

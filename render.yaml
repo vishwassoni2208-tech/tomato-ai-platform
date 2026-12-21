@@ -2,18 +2,14 @@ services:
   - type: web
     name: tomato-ai-platform
     runtime: docker
-    plan: starter
+    plan: free
     dockerfilePath: ./Dockerfile
     dockerContext: .
     dockerCommand: python -m tomato.platform
     healthCheckPath: /health
-    disk:
-      name: tomato-data
-      mountPath: /data
-      sizeGB: 1
     envVars:
       - key: TOMATO_DB_PATH
-        value: /data/tomato.db
+        value: /tmp/tomato.db
       - key: TOMATO_GATEWAY_PORT
         value: "8080"
       - key: ADMIN_TOKEN
