@@ -1,0 +1,9 @@
+[project]
+name = "tomato-ai-platform"
+version = "0.1.0"
+description = "OpenAI-compatible internal AI gateway, control plane, and refund reference agent"
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.ruff]
+line-length = 140

@@ -1,0 +1,52 @@
+services:
+  gateway:
+    build: .
+    command: ["python", "-m", "tomato.gateway"]
+    ports:
+      - "8080:8080"
+    environment:
+      TOMATO_DB_PATH: /data/tomato.db
+      PORT: "8080"
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-dev-admin-change-me}
+      EVAL_HOOKS_ENABLED: ${EVAL_HOOKS_ENABLED:-true}
+      INLINE_WORKER: "false"
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-3-5-haiku-latest}
+      CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-900}
+      CACHE_SIMILARITY_THRESHOLD: ${CACHE_SIMILARITY_THRESHOLD:-0.94}
+    volumes:
+      - tomato-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  async-worker:
+    build: .
+    command: ["python", "-m", "tomato.worker"]
+    environment:
+      TOMATO_DB_PATH: /data/tomato.db
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-3-5-haiku-latest}
+    volumes:
+      - tomato-data:/data
+    depends_on:
+      gateway:
+        condition: service_healthy
+  refund-agent:
+    build: .
+    command: ["python", "-m", "agent.server"]
+    ports:
+      - "8081:8081"
+    environment:
+      GATEWAY_URL: http://gateway:8080
+      AGENT_PORT: "8081"
+    depends_on:
+      gateway:
+        condition: service_healthy
+volumes:
+  tomato-data:
