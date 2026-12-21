@@ -92,3 +92,9 @@ Admin requests use `X-Admin-Token: <ADMIN_TOKEN>`. Team keys are only returned w
 Public repository: [vishwassoni2208-tech/tomato-ai-platform](https://github.com/vishwassoni2208-tech/tomato-ai-platform).
 
 Do not add `.env`, provider keys, or the local SQLite database to the public repository.
+
+## Public single-service deployment
+
+`render.yaml` deploys `python -m tomato.platform` as one public web service. The front door serves the refund app at `/`, the admin dashboard at `/admin`, and forwards gateway API routes. The gateway and async worker run inside the same service, with SQLite stored under `/data` on the declared persistent disk. This keeps the demo self-contained while preserving traces and team state across restarts. The blueprint uses an always-on paid service because Render's free web services sleep when idle and do not support persistent disks.
+
+The deployment generates an `ADMIN_TOKEN`. Add `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` in the service environment to enable the two hosted providers; without them, the local mock providers keep the reference flow and evaluation hooks available.

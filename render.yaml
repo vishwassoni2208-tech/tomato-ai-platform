@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: tomato-ai-platform
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: python -m tomato.platform
+    healthCheckPath: /health
+    disk:
+      name: tomato-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: TOMATO_DB_PATH
+        value: /data/tomato.db
+      - key: TOMATO_GATEWAY_PORT
+        value: "8080"
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: EVAL_HOOKS_ENABLED
+        value: "true"
+      - key: CACHE_TTL_SECONDS
+        value: "900"
+      - key: CACHE_SIMILARITY_THRESHOLD
+        value: "0.94"
