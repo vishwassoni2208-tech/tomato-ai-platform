@@ -89,15 +89,6 @@ Admin requests use `X-Admin-Token: <ADMIN_TOKEN>`. Team keys are only returned w
 
 ## GitHub
 
-Create a new public repository after the brief unlocks, then push this directory:
-
-```sh
-git init
-git add .
-git commit -m "Build Tomato AI gateway and platform"
-git branch -M main
-git remote add origin https://github.com/<account>/tomato-ai-platform.git
-git push -u origin main
-```
+Public repository: [vishwassoni2208-tech/tomato-ai-platform](https://github.com/vishwassoni2208-tech/tomato-ai-platform).
 
 Do not add `.env`, provider keys, or the local SQLite database to the public repository.
