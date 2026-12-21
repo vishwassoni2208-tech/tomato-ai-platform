@@ -23,6 +23,12 @@ python -m tomato.gateway
 
 The gateway listens on port 8080. Start a worker separately with `python -m tomato.worker` if you set `INLINE_WORKER=false`. To start the agent directly, set `GATEWAY_URL=http://127.0.0.1:8080`; it creates a demo team key through the evaluation hook if `GATEWAY_API_KEY` is not set.
 
+## Demo access and test logins
+
+- Refund agent: open the public live URL; it has no sign-in screen or account requirement.
+- Gateway API: create a disposable team key with `POST /api/eval/team`; use the returned `api_key` as `Authorization: Bearer <api_key>`. The key is returned once.
+- Admin dashboard: open `/admin`. Admin API actions require `X-Admin-Token`. Local development uses `dev-admin-change-me`; Render generates a separate hosted token, so it is intentionally not published in this public repo.
+
 ## Architecture
 
 ```text
@@ -79,6 +85,23 @@ Admin requests use `X-Admin-Token: <ADMIN_TOKEN>`. Team keys are only returned w
 - Asynchronous request traces with route, provider, token counts, estimated INR cost, end-to-end gateway latency, cache, fallback, and status. Admin dashboard shows p50/p95, error rate, 24-hour spend by team, cache hit rate, teams, prompts, and recent traces.
 - Refund app reads its active system prompt from the registry, calls only the gateway for model responses, and exposes `lookup_order` and `issue_refund` tools over a mock orders database.
 
+## Feature status
+
+| Area | Status |
+| --- | --- |
+| M1 gateway | OpenAI-style chat, tool calls, and SSE chunks implemented. The provider response is buffered before SSE is emitted, so native provider-token streaming is partial. |
+| M2 routing and resilience | Policies, retries, backoff, circuit breaker, fallback, and chaos header implemented. The public demo currently routes across mock providers. |
+| M3 budgets and limits | Team/key RPM, token and INR budgets, and 429 errors implemented. Mock token usage is estimated. |
+| M4 semantic cache | Team-isolated threshold/TTL cache implemented with deterministic local feature vectors, not a learned embedding model. |
+| M5 guardrails | PII-pattern redaction, blocked-topic checks, JSON-schema subset validation, and one repair attempt implemented. |
+| M6 prompts and evals | Prompt versions, datasets, queued v1/v2 comparisons, and promotion implemented. Starter accuracy uses expected-text matching; live evals use mock routes until provider keys are configured. |
+| M7 observability | Async traces and dashboard metrics implemented. The free Render filesystem is ephemeral, so saved state can reset on restart or idle spin-down. |
+| M8 refund agent | Refund-resolution UI and `lookup_order` / `issue_refund` tools implemented over a mock orders store. |
+| G1 admin UI | Implemented; admin API calls require `ADMIN_TOKEN`. |
+| G2 load test | Not run; no 50-stream latency result is claimed. |
+| G3 shadow traffic | Not implemented. |
+| Bonus features | MCP server, A/B routing, and Hindi PII detection are not implemented. |
+
 ## Notes for deployment and evaluation
 
 - Configure both `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` to run two real hosted providers. Credentials are never committed. The mock routes are always listed for local fallback and development.
@@ -100,3 +123,9 @@ Do not add `.env`, provider keys, or the local SQLite database to the public rep
 Render's free web service sleeps after 15 minutes without inbound traffic and can take about a minute to wake on the next request. This is suitable for a no-cost demo link, though the first request after idle may be delayed.
 
 The deployment generates an `ADMIN_TOKEN`. Add `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` in the service environment to enable the two hosted providers; without them, the local mock providers keep the reference flow and evaluation hooks available.
+
+## AI usage log
+
+- OpenAI Codex was used to draft and revise the gateway, provider adapters, control plane, guardrails, semantic cache, refund agent, deployment entrypoint, and documentation.
+- Verification completed: Python syntax compilation and import check; deployed `/health` and `/api/eval/providers` endpoints were checked. No automated test suite or load test was run.
+- The deployed demo has no provider credentials configured and therefore uses the mock routes. Provider API calls and costs are not part of the current deployment.
