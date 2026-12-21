@@ -1,0 +1,103 @@
+# Tomato AI Platform
+
+An OpenAI-compatible gateway and control plane for the Tomato product teams. The repository includes the gateway, an asynchronous trace/eval worker, an admin dashboard, and a refund-resolution reference app.
+
+## Start locally
+
+Requirements: Docker with Compose, or Python 3.10+.
+
+```sh
+cp .env.example .env
+# Add OPENAI_API_KEY and ANTHROPIC_API_KEY to .env to enable both hosted providers.
+docker compose up --build
+```
+
+Open the admin dashboard at `http://localhost:8080/` and the refund app at `http://localhost:8081/`. The default local admin token is `dev-admin-change-me`; set `ADMIN_TOKEN` before exposing the dashboard. Without provider credentials, both mock routes keep the gateway and reference flow usable. The mock routes are for local development, not model quality evaluation.
+
+To run without Docker:
+
+```sh
+$env:TOMATO_DB_PATH = ".tomato.db"  # PowerShell; use export TOMATO_DB_PATH=.tomato.db in a POSIX shell
+python -m tomato.gateway
+```
+
+The gateway listens on port 8080. Start a worker separately with `python -m tomato.worker` if you set `INLINE_WORKER=false`. To start the agent directly, set `GATEWAY_URL=http://127.0.0.1:8080`; it creates a demo team key through the evaluation hook if `GATEWAY_API_KEY` is not set.
+
+## Architecture
+
+```text
+Reference refund app ── OpenAI-compatible HTTP ──┐
+                                                 v
+Teams / API clients ───────────────────────> Gateway + control plane
+                                               │  auth, limits, routing
+                                               │  PII/policy guards
+                                               │  semantic cache
+                                               │  provider fallback
+                                               └── async task queue (SQLite WAL)
+                                                        │
+                                                        v
+                                                Async worker
+                                             traces + eval jobs
+                                                        │
+                                                        v
+                                         SQLite trace/control store
+```
+
+Compose runs the gateway, worker, and refund app as separate services. The gateway enqueues traces on a daemon writer thread; provider requests do not wait for trace persistence. SQLite WAL keeps the local setup dependency-free and works for a single host/demo. For multi-replica or high-volume use, move team/key state to Postgres, the queue to Redis Streams or Kafka, and traces to ClickHouse/OpenSearch. Circuit state is process-local, so a replicated production gateway should use shared circuit state.
+
+## Gateway contract
+
+`POST /v1/chat/completions` accepts an OpenAI-style `messages` array, `tools`, `response_format`, `model`, `temperature`, `max_tokens` and `stream`. Authenticate with `Authorization: Bearer <team-key>`. `model: "auto"` and unknown model names follow the team policy. Set `X-Tomato-Chaos: fail-provider=<name>` to skip that provider on the request and force the fallback path.
+
+```sh
+curl http://localhost:8080/api/eval/team \
+  -H 'Content-Type: application/json' \
+  -d '{"rpm":60,"budget_inr":250,"blocked_topics":["investment advice"]}'
+
+curl http://localhost:8080/v1/chat/completions \
+  -H 'Authorization: Bearer tomato_REPLACE_WITH_RETURNED_KEY' \
+  -H 'Content-Type: application/json' \
+  -H 'X-Tomato-Chaos: fail-provider=mock' \
+  -d '{"model":"auto","messages":[{"role":"user","content":"Where is order TOM-1001?"}],"stream":true}'
+```
+
+The evaluation hook is enabled by default for a local demo. Set `EVAL_HOOKS_ENABLED=false` outside challenge/evaluation deployments to disable team provisioning and provider-name hooks. The hook contract is:
+
+- `POST /api/eval/team` with optional `rpm`, `budget_inr`, `blocked_topics`, `policy`, and `token_budget`; returns `{"api_key":"..."}`.
+- `GET /api/eval/providers`; returns the provider names accepted by the chaos header.
+
+Admin requests use `X-Admin-Token: <ADMIN_TOKEN>`. Team keys are only returned when created and stored hashed. `POST /api/admin/teams` creates a team/key, and `POST /api/admin/teams/{id}/keys` issues another key. Team policy is `cheapest`, `fastest`, or `best-quality`. Budgets reset on the UTC month boundary. Token usage uses provider-reported counts where available; the mock estimates counts. INR prices in `tomato/config.py` are platform estimates and should be set to the provider contracts used by the deployment.
+
+## Included controls
+
+- OpenAI and Anthropic API adapters with configurable model/base URL; automatic retry with bounded exponential backoff; per-process 3-failure circuit breaker with a 20-second open interval and a half-open probe.
+- Per-team hashed API keys, requests-per-minute limits, monthly spend/token budgets, and explicit 429 errors.
+- Team-isolated semantic cache with configurable threshold and TTL. It uses a deterministic token/character-trigram feature embedding, defaults to a strict 0.94 cosine threshold, and skips tools, nonzero temperature, schema output, and PII-bearing requests. A safety signature requires numbers, negation, and refund-intent markers to match before a semantic hit can be served.
+- Phone, email, Aadhaar-like 12-digit, and PAN pattern redaction before provider calls. Request content is excluded from access logs and trace records. Team blocked topics are checked before routing.
+- A JSON-schema subset validator with one repair attempt; repaired output must validate or the request fails closed.
+- Versioned prompt registry with `{{variable}}` replacement in the agent/eval runner, datasets, queued v1/v2 comparison runs across two configured providers/models, and promotion without a gateway deploy.
+- Asynchronous request traces with route, provider, token counts, estimated INR cost, end-to-end gateway latency, cache, fallback, and status. Admin dashboard shows p50/p95, error rate, 24-hour spend by team, cache hit rate, teams, prompts, and recent traces.
+- Refund app reads its active system prompt from the registry, calls only the gateway for model responses, and exposes `lookup_order` and `issue_refund` tools over a mock orders database.
+
+## Notes for deployment and evaluation
+
+- Configure both `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` to run two real hosted providers. Credentials are never committed. The mock routes are always listed for local fallback and development.
+- `stream: true` responds using OpenAI-compatible SSE chunks and supports tool-call deltas. This starter currently obtains the complete provider response before emitting SSE, so it does not provide provider-token time-to-first-token streaming. A production streaming adapter should relay each provider's native stream and collect final usage separately.
+- The admin dashboard is intentionally small and protected by a shared admin token. Put it behind TLS and stronger identity/access controls before public exposure.
+- No load-test result is claimed here. G2 requires measuring 50 concurrent streams in the target deployment; provider time must be excluded to report gateway-only p95 overhead. The synchronous provider adapter and SQLite state store are the first likely bottlenecks at 10x traffic.
+- Cache embeddings are deterministic local feature vectors rather than a learned sentence-embedding model. They preserve local operability and conservative cache behavior; replace `tomato/cache.py:embed` with a vetted multilingual embedding model when semantic recall requirements justify its latency/cost.
+
+## GitHub
+
+Create a new public repository after the brief unlocks, then push this directory:
+
+```sh
+git init
+git add .
+git commit -m "Build Tomato AI gateway and platform"
+git branch -M main
+git remote add origin https://github.com/<account>/tomato-ai-platform.git
+git push -u origin main
+```
+
+Do not add `.env`, provider keys, or the local SQLite database to the public repository.
