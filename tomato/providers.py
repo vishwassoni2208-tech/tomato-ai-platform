@@ -124,6 +124,11 @@ def _mock(model, messages, tools, provider):
     user_text = " ".join(str(m.get("content", "")) for m in messages if m.get("role") == "user")
     tool_result = " ".join(str(m.get("content", "")) for m in messages if m.get("role") == "tool")
     system_text = " ".join(str(m.get("content", "")) for m in messages if m.get("role") == "system")
+    refund_already_called = any(
+        call.get("function", {}).get("name") == "issue_refund"
+        for message in messages
+        for call in message.get("tool_calls", [])
+    )
     if "Repair the previous answer" in system_text and "Schema: " in system_text:
         try:
             schema = json.loads(system_text.rsplit("Schema: ", 1)[1])
@@ -137,7 +142,8 @@ def _mock(model, messages, tools, provider):
         args = {"order_id": match.group(1) if match else "TOM-1001"}
         message = {"role": "assistant", "content": None, "tool_calls": [{"id": "call_" + provider,
                    "type": "function", "function": {"name": tool.get("name", "lookup_order"), "arguments": json.dumps(args)}}]}
-    elif tools and '"refund_status": "not_requested"' in tool_result and re.search(r"\b(?:please refund|refund (?:this|my|the)|i (?:want|need) (?:a )?refund|money back)\b", user_text, re.I):
+    elif (tools and '"refund_status": "not_requested"' in tool_result and not refund_already_called
+          and re.search(r"\b(?:please refund|refund (?:this|my|the)|i (?:want|need) (?:a )?refund|money back)\b", user_text, re.I)):
         tool = next((t.get("function", {}) for t in tools if t.get("function", {}).get("name") == "issue_refund"), {})
         match = re.search(r"(?:order\s*(?:id)?\s*[:#]?\s*)([A-Za-z0-9-]+)", user_text, re.I)
         args = {"order_id": match.group(1) if match else "TOM-1001"}
