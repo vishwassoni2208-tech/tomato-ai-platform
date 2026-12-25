@@ -127,5 +127,5 @@ The deployment generates an `ADMIN_TOKEN`. Add `OPENAI_API_KEY` and `ANTHROPIC_A
 ## AI usage log
 
 - OpenAI Codex was used to draft and revise the gateway, provider adapters, control plane, guardrails, semantic cache, refund agent, deployment entrypoint, and documentation.
-- Verification completed: Python syntax compilation and import check; deployed `/health` and `/api/eval/providers` endpoints were checked. No automated test suite or load test was run.
+- Verification completed: Python syntax compilation; anonymous live homepage (`200`), `/health`, `/api/eval/providers`, evaluation-team provisioning, and an SSE chat request with the chaos fallback were checked. The refund agent was also run end to end. The hosted provider list is currently `mock` and `mock-fallback` because real provider keys are not configured. No automated test suite or load test was run.
 - The deployed demo has no provider credentials configured and therefore uses the mock routes. Provider API calls and costs are not part of the current deployment.
