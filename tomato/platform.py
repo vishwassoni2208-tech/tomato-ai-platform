@@ -123,8 +123,12 @@ class PublicHandler(BaseHTTPRequestHandler):
                 self.send_header("Cache-Control", cache_control)
             self.send_header("Connection", "close")
             self.end_headers()
+            # `read()` can wait for a full buffer on an unbounded SSE response.
+            # `read1()` forwards whichever bytes are available so stream clients
+            # receive each event as the gateway flushes it.
+            read_available = getattr(response, "read1", response.read)
             while True:
-                chunk = response.read(8192)
+                chunk = read_available(8192)
                 if not chunk:
                     break
                 self.wfile.write(chunk)
